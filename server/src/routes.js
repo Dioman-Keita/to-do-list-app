@@ -4,7 +4,7 @@ import express from 'express';
 import multer from 'multer';
 import sharp from 'sharp';
 import { DATA_DIR, engine, pool } from './db.js';
-import { backupConfig, backupPath, backupStatus, createBackup, initBackups, listBackups } from './backup.js';
+import { backupConfig, backupPath, backupStatus, counts, createBackup, initBackups, listBackups } from './backup.js';
 import { createJournal, FILE_RE, HttpError, MAX_SIDE, readSettings as readSettingsCore, THUMB_SIDE } from './core/journal.js';
 
 export { COVERS } from './core/journal.js';
@@ -64,7 +64,15 @@ apiRouter.get(
   '/backups',
   ah(async (req, res) => {
     const c = backupConfig();
-    res.json({ dir: c.dir, intervalHours: c.intervalHours, keepDays: c.keepDays, engine, items: await listBackups(), ...backupStatus() });
+    res.json({
+      dir: c.dir,
+      intervalHours: c.intervalHours,
+      keepDays: c.keepDays,
+      engine,
+      items: await listBackups(),
+      counts: await counts(), // pour comparer avec une sauvegarde à reprendre (jamais le contenu)
+      ...backupStatus(),
+    });
   })
 );
 

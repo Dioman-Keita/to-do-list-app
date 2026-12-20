@@ -2239,6 +2239,35 @@ li.done .task-ink {
   font-size: 16px;
 }
 
+.backup-import {
+  margin-top: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.backup-import-title {
+  margin: 0;
+  font-family: var(--font-title);
+  font-size: 22px;
+  font-weight: normal;
+}
+
+.backup-import .identity-hint {
+  margin: 0;
+}
+
+.backup-import .restore-title {
+  margin: 0;
+  font-family: var(--font-title);
+  font-size: 24px;
+}
+
+.backup-import-confirm {
+  align-self: flex-start;
+  line-height: 1.35;
+}
+
 .restore-link,
 .restore-back {
   align-self: center;

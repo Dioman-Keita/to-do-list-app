@@ -7,7 +7,7 @@ import { applyMigrations } from '../../../server/src/core/migrations.js';
 import { PGLITE_PARSERS, pglitePool } from '../../../server/src/core/pglite-pool.js';
 import { isPristine } from '../../../server/src/core/backup-data.js';
 import { checkNewPassword, clearFailures, hashPassword, recordFailure, tooManyAttempts, verifyPassword } from './auth.js';
-import { backupInfo, createBackup, RestoreError, restoreBackup, shareBackup, startAutoBackups } from './backup.js';
+import { backupInfo, createBackup, replaceFromBackup, RestoreError, restoreBackup, shareBackup, startAutoBackups } from './backup.js';
 import { images } from './images.js';
 import { files } from './store.js';
 
@@ -183,6 +183,30 @@ async function changePassword(body) {
   return ok({ ok: true });
 }
 
+// Paramètres → Sauvegardes : reprendre la sauvegarde d'un autre appareil (PC ↔ téléphone).
+// Le texte noté mais pas encore écrit (brouillons) est d'abord écrit dans la base, pour être dans la
+// sauvegarde faite avant : s'il en reste, on ne remplace rien (il irait dans le journal importé).
+// Ensuite le journal se verrouille : on rouvre avec le mot de passe de la sauvegarde.
+async function importBackup({ fields, file }) {
+  if (!file) return fail(400, 'Aucun fichier');
+  if (fields?.confirm !== 'remplacer') return fail(400, 'Confirmation manquante : rien n’a été remplacé.');
+  await replayDrafts();
+  if (Object.keys(readDraftsSafe()).length) {
+    return fail(409, 'Une page n’est pas encore écrite dans le carnet : réessaie dans un instant, rien n’a été remplacé.');
+  }
+  const { manifest, before } = await replaceFromBackup(pool, file);
+  unlocked = false;
+  return ok({ replaced: true, created: manifest.created, counts: manifest.counts, before });
+}
+
+function readDraftsSafe() {
+  try {
+    return JSON.parse(localStorage.getItem(DRAFTS_KEY) || '{}');
+  } catch {
+    return {};
+  }
+}
+
 // Une requête « comme au serveur » : méthode, URL (/api/…), corps JSON ou { fields, file }.
 export async function localRequest(method, url, body) {
   try {
@@ -208,7 +232,8 @@ export async function localRequest(method, url, body) {
     }
     if (!unlocked) return fail(401, 'Non connecté');
     if (path === '/api/password') return await changePassword(body || {});
-    if (path === '/api/backups' && method === 'GET') return ok(await backupInfo());
+    if (path === '/api/backups' && method === 'GET') return ok(await backupInfo(pool));
+    if (path === '/api/backups/import' && method === 'POST') return await importBackup(body || {});
     if (path === '/api/backups' && method === 'POST') return ok(await createBackup(pool, 'manuelle'), 201);
     if (path === '/api/spellcheck') return fail(503, 'Correcteur du clavier');
     const isForm = body && body.file instanceof Blob;

@@ -70,11 +70,18 @@ export function checkArchive(manifest, data, presentFiles) {
 
 // Importe toutes les tables dans UNE transaction, puis compare les comptages avec ceux de la
 // sauvegarde. Au moindre écart, rien n'est gardé.
-export async function importTables(pool, data, expected) {
+// replace : le journal a déjà des données (sauvegarde venue d'un autre appareil). Elles sont
+// remplacées par celles de la sauvegarde, dans la même transaction : en cas d'échec, le journal
+// reste tel quel. L'appelant fait une sauvegarde du journal actuel AVANT (voir replaceFromBackup).
+export async function importTables(pool, data, expected, { replace = false } = {}) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    if (!(await isPristine(client))) throw new RestoreError('Ce journal contient déjà des données : la restauration est réservée à un journal neuf.');
+    if (replace) {
+      for (const t of TABLES) await client.query(`DELETE FROM ${t}`);
+    } else if (!(await isPristine(client))) {
+      throw new RestoreError('Ce journal contient déjà des données : la restauration est réservée à un journal neuf.');
+    }
     await client.query('DELETE FROM settings'); // secret de session tout neuf : remplacé par celui de la sauvegarde
     for (const t of TABLES) {
       const rows = data[t] || [];

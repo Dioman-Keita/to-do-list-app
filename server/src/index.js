@@ -15,7 +15,7 @@ import {
   requireAuth,
   setupPassword,
 } from './auth.js';
-import { isPristine, restoreBackup, RestoreError, startAutoBackups } from './backup.js';
+import { isPristine, replaceFromBackup, restoreBackup, RestoreError, startAutoBackups } from './backup.js';
 import { DATA_DIR, engine, migrate, pool } from './db.js';
 import { apiRouter, errorHandler, readSettings, serveMedia } from './routes.js';
 
@@ -81,6 +81,28 @@ app.post(
       const manifest = await restoreBackup(req.file.path);
       await refreshAuth();
       res.json({ restored: true, created: manifest.created, counts: manifest.counts });
+    } catch (err) {
+      if (err instanceof RestoreError) return res.status(400).json({ error: err.message });
+      next(err);
+    } finally {
+      if (req.file) fs.rm(req.file.path, { force: true }, () => {});
+    }
+  }
+);
+// Paramètres → Sauvegardes : reprendre la sauvegarde d'un autre appareil (téléphone ↔ PC) dans un
+// journal qui a déjà des données. Connecté seulement, et « confirm=remplacer » exigé : le journal
+// actuel est sauvegardé puis remplacé. Les sessions ouvertes se ferment (secret de la sauvegarde).
+app.post(
+  '/api/backups/import',
+  requireAuth,
+  restoreUpload.single('file'),
+  async (req, res, next) => {
+    try {
+      if (!req.file) return res.status(400).json({ error: 'Aucun fichier' });
+      if (req.body?.confirm !== 'remplacer') return res.status(400).json({ error: 'Confirmation manquante : rien n’a été remplacé.' });
+      const { manifest, before } = await replaceFromBackup(req.file.path);
+      await refreshAuth();
+      res.json({ replaced: true, created: manifest.created, counts: manifest.counts, before });
     } catch (err) {
       if (err instanceof RestoreError) return res.status(400).json({ error: err.message });
       next(err);

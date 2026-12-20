@@ -77,6 +77,11 @@ jobs:
           npm ci --omit=dev
           node --check src/index.js
 
+      # Deux journaux de démonstration (dossiers temporaires) : la sauvegarde de l'un remplace l'autre.
+      - name: Test de l'échange de sauvegardes (PC ↔ téléphone)
+        working-directory: server
+        run: node test/echange-sauvegardes.mjs
+
       - name: Vérification du code
         run: |
           node --check main.js

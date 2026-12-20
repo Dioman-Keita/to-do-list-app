@@ -151,8 +151,16 @@ Le même fichier marche partout : application de bureau, `node`, Docker.
 **Restaurer** : sur un journal **neuf** (aucun mot de passe, aucune donnée), le premier écran propose
 « J'ai déjà un journal : reprendre une sauvegarde ». Le fichier est vérifié, tout est importé d'un bloc,
 puis les comptages (journées, tâches, médias, caractères, corbeille) sont comparés à ceux de la sauvegarde :
-au moindre écart, rien n'est gardé. Le mot de passe est **celui de la sauvegarde**. Un journal qui contient
-déjà des données refuse la restauration : elle ne remplace jamais rien.
+au moindre écart, rien n'est gardé. Le mot de passe est **celui de la sauvegarde**.
+
+**Passer d'un appareil à l'autre (PC ↔ téléphone)** : sur un journal qui a déjà des données,
+Paramètres → Sauvegardes → « Reprendre la sauvegarde d'un autre appareil ». Le journal montre la date et
+les comptages de la sauvegarde et du journal actuel, et demande confirmation. Puis il **photocopie d'abord
+le journal actuel** dans ses sauvegardes (si ça échoue, rien ne change), et le **remplace** d'un bloc par la
+sauvegarde, avec les mêmes vérifications qu'une restauration. Rien n'est fusionné : ce qui a été écrit
+seulement sur l'appareil remplacé reste dans la sauvegarde faite juste avant. On rouvre ensuite avec le mot
+de passe de la sauvegarde. L'échange est manuel : fais une sauvegarde sur l'appareil où tu as écrit en dernier,
+copie le `.zip` (partager, câble, Drive…), et reprends-le sur l'autre.
 
 Les images supprimées depuis l'appli sont seulement masquées : le fichier reste sur le disque
 (et dans les sauvegardes). Les pages arrachées sont gardées dans la table `trash`. Tout se
@@ -295,7 +303,9 @@ seuls changent le stockage et le traitement des images.
   (à la demande et toutes les 24 h), avec un bouton « partager » (Drive, clé USB…).
 - **Premier lancement** : « reprendre une sauvegarde » accepte un `.zip` du PC, et inversement.
 - **Deux journaux séparés** : ce qui est écrit sur le téléphone ne va pas sur le PC. Le passage de
-  l'un à l'autre se fait par une sauvegarde `.zip`.
+  l'un à l'autre se fait à la main par une sauvegarde `.zip` : « partager » sur l'un, puis Paramètres →
+  Sauvegardes → « Reprendre la sauvegarde d'un autre appareil » sur l'autre (le journal remplacé est
+  sauvegardé avant).
 - **Désinstaller l'application efface son journal** (pas les sauvegardes dans Documents). Le journal
   n'est jamais envoyé dans la sauvegarde Google du téléphone (`allowBackup="false"`).
 - **Correcteur** : celui du clavier Android.

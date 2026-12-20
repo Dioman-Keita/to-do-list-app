@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { api, LOCAL } from '../lib/api.js';
+import BackupImport from './BackupImport.jsx';
 
 const size = (bytes) => (bytes < 1e6 ? `${Math.max(1, Math.round(bytes / 1e3))} Ko` : `${(bytes / 1e6).toFixed(1).replace('.', ',')} Mo`);
 const when = (iso) =>
   new Date(iso).toLocaleString('fr-FR', { weekday: 'short', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
 
 // Paramètres → Sauvegardes : une sauvegarde à la demande, la liste des dernières, et (dans
-// l'application de bureau) le choix du dossier, par exemple un dossier OneDrive.
+// l'application de bureau) le choix du dossier, par exemple un dossier OneDrive. En bas : reprendre
+// la sauvegarde d'un autre appareil (PC ↔ téléphone), qui remplace ce journal.
 export default function BackupSection() {
   const [info, setInfo] = useState(null);
   const [status, setStatus] = useState('');
@@ -105,10 +107,11 @@ export default function BackupSection() {
             : LOCAL
               ? 'Elles sont rangées dans ce navigateur : télécharge-en une avant de vider ses données. '
               : 'Garde une copie ailleurs (clé USB, OneDrive…) : '}
-          sur un autre appareil, le journal te proposera de la reprendre au premier lancement. Les sauvegardes de plus de{' '}
+          sur ton autre appareil, reprends-la juste en dessous (ou au premier lancement). Les sauvegardes de plus de{' '}
           {info.keepDays} jours sont rangées, les 5 dernières restent toujours.
         </p>
       )}
+      {info && <BackupImport current={info.counts} />}
     </section>
   );
 }

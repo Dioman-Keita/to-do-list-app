@@ -105,6 +105,37 @@ const fileForm = (blob, name, extra = {}) => {
   return form;
 };
 
+// Envoi d'une sauvegarde .zip (peut être gros : XHR pour suivre l'envoi). code : code
+// d'installation (premier lancement) ; confirm : confirmation d'un remplacement.
+function sendBackup(url, file, { code, confirm } = {}, onProgress) {
+  if (LOCAL) {
+    onProgress?.(1);
+    return localRequest('POST', url, { fields: confirm ? { confirm } : {}, file });
+  }
+  return new Promise((resolve, reject) => {
+    const form = new FormData();
+    if (confirm) form.append('confirm', confirm);
+    form.append('file', file, file.name);
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', url);
+    if (code) xhr.setRequestHeader('X-Setup-Code', code.replace(/\s/g, ''));
+    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress?.(e.loaded / e.total);
+    xhr.upload.onload = () => onProgress?.(1);
+    xhr.onload = () => {
+      let data = null;
+      try {
+        data = JSON.parse(xhr.responseText);
+      } catch {
+        /* réponse non JSON */
+      }
+      if (xhr.status >= 200 && xhr.status < 300) resolve(data);
+      else reject(new Error(data?.error || `Erreur ${xhr.status}`));
+    };
+    xhr.onerror = () => reject(new Error('Le journal ne répond pas.'));
+    xhr.send(form);
+  });
+}
+
 export const api = {
   me: () => request('GET', '/api/me'),
   login: (password) => request('POST', '/api/login', { password }),
@@ -153,33 +184,9 @@ export const api = {
   // Téléphone : partager la sauvegarde (Drive, WhatsApp, clé USB…) au lieu d'un lien de téléchargement.
   shareBackup: async (name) => (await local()).localShareBackup(name),
   // Premier lancement : envoi d'une sauvegarde (peut être gros : XHR pour suivre l'envoi).
-  restore(file, code, onProgress) {
-    if (LOCAL) {
-      onProgress?.(1);
-      return localRequest('POST', '/api/restore', { fields: {}, file });
-    }
-    return new Promise((resolve, reject) => {
-      const form = new FormData();
-      form.append('file', file, file.name);
-      const xhr = new XMLHttpRequest();
-      xhr.open('POST', '/api/restore');
-      if (code) xhr.setRequestHeader('X-Setup-Code', code.replace(/\s/g, ''));
-      xhr.upload.onprogress = (e) => e.lengthComputable && onProgress?.(e.loaded / e.total);
-      xhr.upload.onload = () => onProgress?.(1);
-      xhr.onload = () => {
-        let data = null;
-        try {
-          data = JSON.parse(xhr.responseText);
-        } catch {
-          /* réponse non JSON */
-        }
-        if (xhr.status >= 200 && xhr.status < 300) resolve(data);
-        else reject(new Error(data?.error || `Erreur ${xhr.status}`));
-      };
-      xhr.onerror = () => reject(new Error('Le journal ne répond pas.'));
-      xhr.send(form);
-    });
-  },
+  restore: (file, code, onProgress) => sendBackup('/api/restore', file, { code }, onProgress),
+  // Paramètres : remplacer ce journal par la sauvegarde d'un autre appareil (après confirmation).
+  importBackup: (file, onProgress) => sendBackup('/api/backups/import', file, { confirm: 'remplacer' }, onProgress),
 
   getSettings: () => request('GET', '/api/settings'),
   saveSettings: (settings) => request('PUT', '/api/settings', settings),

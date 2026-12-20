@@ -4,6 +4,7 @@ import { unzip, zip } from 'fflate';
 import {
   checkArchive,
   COUNT_KEYS,
+  counts,
   FORMAT,
   importTables,
   isPristine,
@@ -99,7 +100,7 @@ export function createBackup(pool, reason = 'manuelle') {
   return state.running;
 }
 
-export async function backupInfo() {
+export async function backupInfo(pool) {
   return {
     dir: backupFiles.where,
     intervalHours: config.intervalHours,
@@ -107,6 +108,7 @@ export async function backupInfo() {
     engine: 'telephone',
     native: isNative, // Documents du téléphone (application) ou ce navigateur (essais)
     items: await listBackups(),
+    counts: await counts(pool), // pour comparer avec une sauvegarde à reprendre (jamais le contenu)
     running: Boolean(state.running),
     last: state.last,
     lastError: state.lastError,
@@ -127,16 +129,46 @@ export function startAutoBackups(pool) {
   setInterval(tick, 3600e3);
 }
 
-// ---------- Restaurer (seulement dans un journal neuf) ----------
+// ---------- Restaurer (journal neuf) ou remplacer (sauvegarde d'un autre appareil) ----------
 
 let restoring = false;
 
 export async function restoreBackup(pool, file) {
   if (restoring) throw new RestoreError('Une restauration est déjà en cours.');
   restoring = true;
+  try {
+    return await restoreOnce(pool, file, { replace: false });
+  } finally {
+    restoring = false;
+  }
+}
+
+// Sauvegarde venue d'un autre appareil (PC ↔ téléphone), dans un journal qui a déjà des données :
+// comme sur le serveur, le journal actuel est d'abord sauvegardé (sinon rien ne change), puis
+// remplacé d'un bloc, avec les mêmes vérifications qu'une restauration.
+export async function replaceFromBackup(pool, file) {
+  if (restoring) throw new RestoreError('Une restauration est déjà en cours.');
+  restoring = true;
+  try {
+    let before;
+    try {
+      before = await createBackup(pool, 'avant import');
+    } catch (err) {
+      throw new RestoreError(`Je n’ai pas pu photocopier le journal actuel (${err.message}) : rien n’a été remplacé.`);
+    }
+    const manifest = await restoreOnce(pool, file, { replace: true });
+    return { manifest, before: before.name };
+  } finally {
+    restoring = false;
+  }
+}
+
+async function restoreOnce(pool, file, { replace }) {
   const copied = [];
   try {
-    if (!(await isPristine(pool))) throw new RestoreError('Ce journal contient déjà des données : la restauration est réservée à un journal neuf.');
+    if (!replace && !(await isPristine(pool))) {
+      throw new RestoreError('Ce journal contient déjà des données : la restauration est réservée à un journal neuf.');
+    }
     let entries;
     try {
       // Tout est décompressé en mémoire : taille totale et nombre de fichiers limités AVANT.
@@ -172,13 +204,11 @@ export async function restoreBackup(pool, file) {
     }
     checkArchive(manifest, data, present);
     if (!COUNT_KEYS.every((k) => Number.isInteger(manifest.counts?.[k]))) throw new RestoreError('Sauvegarde invalide : comptages absents.');
-    await importTables(pool, data, manifest.counts);
+    await importTables(pool, data, manifest.counts, { replace });
     return manifest;
   } catch (err) {
     await uploads.remove(...copied).catch(() => {});
     if (err instanceof RestoreError) throw err;
     throw new RestoreError(`Restauration impossible : ${err.message}`);
-  } finally {
-    restoring = false;
   }
 }

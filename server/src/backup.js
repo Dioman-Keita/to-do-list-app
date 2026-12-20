@@ -12,7 +12,7 @@ export { FORMAT, RestoreError };
 export const counts = (client = pool) => core.counts(client);
 export const isPristine = (client = pool) => core.isPristine(client);
 const snapshot = () => core.snapshot(pool);
-const importTables = (data, expected) => core.importTables(pool, data, expected);
+const importTables = (data, expected, opts) => core.importTables(pool, data, expected, opts);
 
 // Sauvegarde = un seul fichier « journal_AAAA-MM-JJ_HHMMSS.zip » :
 //   manifest.json  format, version du schéma, date, comptages (pour vérifier une restauration)
@@ -163,7 +163,7 @@ export async function startAutoBackups() {
   state.timer = setInterval(tick, Math.min(every, 3600e3)).unref();
 }
 
-// ---------- Restaurer (seulement dans un journal neuf) ----------
+// ---------- Restaurer (journal neuf) ou remplacer (sauvegarde d'un autre appareil) ----------
 
 function openZip(file) {
   return new Promise((resolve, reject) =>
@@ -212,8 +212,29 @@ export async function restoreBackup(file) {
   }
 }
 
-async function restoreOnce(file) {
-  if (!(await isPristine())) throw new RestoreError('Ce journal contient déjà des données : la restauration est réservée à un journal neuf.');
+// Sauvegarde venue d'un autre appareil (téléphone ↔ PC), dans un journal qui a déjà des données :
+// le journal actuel est d'abord sauvegardé (sinon rien ne change), puis remplacé par la sauvegarde,
+// d'un bloc et avec les mêmes vérifications qu'une restauration. Les images déjà sur le disque
+// restent sur le disque. Renvoie le manifeste importé et le nom de la sauvegarde faite avant.
+export async function replaceFromBackup(file) {
+  if (restoring) throw new RestoreError('Une restauration est déjà en cours.');
+  restoring = true;
+  try {
+    let before;
+    try {
+      before = await createBackup('avant import');
+    } catch (err) {
+      throw new RestoreError(`Je n’ai pas pu photocopier le journal actuel (${err.message}) : rien n’a été remplacé.`);
+    }
+    const manifest = await restoreOnce(file, { replace: true });
+    return { manifest, before: before.name };
+  } finally {
+    restoring = false;
+  }
+}
+
+async function restoreOnce(file, { replace = false } = {}) {
+  if (!replace && !(await isPristine())) throw new RestoreError('Ce journal contient déjà des données : la restauration est réservée à un journal neuf.');
   let zip;
   try {
     zip = await openZip(file);
@@ -243,7 +264,7 @@ async function restoreOnce(file) {
       }
     });
     checkArchive(manifest, data, present);
-    await importTables(data, manifest.counts);
+    await importTables(data, manifest.counts, { replace });
     return manifest;
   } catch (err) {
     await Promise.all(copied.map((f) => fsp.rm(f, { force: true })));
